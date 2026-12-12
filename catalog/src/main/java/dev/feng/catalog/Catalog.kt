@@ -37,7 +37,6 @@ object Catalog {
         } catch (e: Exception) {
             out.add(Check("Google Play: detail", false, System.currentTimeMillis() - t, e.message ?: e.javaClass.simpleName))
         }
-        out.add(Check("Google Play: download APK", false, 0, "Butuh AuthData (akun Google atau dispenser). Tidak tersedia di mode tanpa akun."))
         out
     }
 }

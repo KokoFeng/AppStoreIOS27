@@ -236,7 +236,7 @@ fun GetButton(app: AppItem, big: Boolean = false) {
             .clickable {
                 when (label) {
                     "OPEN" -> Store.open(app)
-                    else -> Store.start(app)
+                    else -> Store.openInStore(app)
                 }
             }.padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,

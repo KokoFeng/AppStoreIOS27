@@ -346,6 +346,9 @@ fun DetailScreen(app0: AppItem) {
                     }
                 }
             }
+            if (Store.installed(app) == null) item {
+                TX("Installs via ${Store.storeLabel()}", 12f, color = p.secondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            }
             if (st != null && st.status != Status.FAILED && st.status != Status.VERIFYING && st.status != Status.INSTALLING) {
                 item {
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -395,6 +398,7 @@ fun DetailScreen(app0: AppItem) {
                 SectionTitle("Information")
                 Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(p.card)) {
                     InfoRow("Source", app.source)
+                    InfoRow("Install via", Store.storeLabel())
                     InfoRow("Package", Store.pkgOf(app) ?: app.id)
                     InfoRow("Size", if (app.sizeBytes > 0) fmtSize(app.sizeBytes) else "—")
                     InfoRow("Version", app.versionName.ifBlank { "—" })

@@ -233,6 +233,39 @@ object Store {
 
     fun open(a: AppItem) { pkgOf(a)?.let { openPkg(it) } }
 
+    // ---------- serah-terima instalasi ke Aurora Store / Google Play ----------
+    private fun hasPkg(p: String) = try { ctx.packageManager.getPackageInfo(p, 0); true } catch (e: Exception) { false }
+
+    fun hasInstaller() = hasPkg("com.aurora.store") || hasPkg("com.android.vending")
+
+    fun storeLabel(): String = when {
+        hasPkg("com.aurora.store") -> "Aurora Store"
+        hasPkg("com.android.vending") -> "Google Play"
+        else -> "Google Play (web)"
+    }
+
+    /** Membuka halaman aplikasi di Aurora Store (jika ada), lalu Google Play, lalu browser. Unduhan dan instal dikerjakan app tersebut. */
+    fun openInStore(a: AppItem) {
+        val pkg = a.id
+        val market = Uri.parse("market://details?id=$pkg")
+        val web = Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+        val attempts = ArrayList<Intent>()
+        for (store in listOf("com.aurora.store", "com.android.vending")) {
+            if (hasPkg(store)) {
+                attempts.add(Intent(Intent.ACTION_VIEW, market).setPackage(store))
+                attempts.add(Intent(Intent.ACTION_VIEW, web).setPackage(store))
+            }
+        }
+        attempts.add(Intent(Intent.ACTION_VIEW, web))
+        for (i in attempts) {
+            try {
+                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) { }
+        }
+        say("No store app available to install this")
+    }
+
     fun managedIds(): List<String> = history.filter { it.ok }.map { it.id }.distinct()
 
     // ---------- download ----------

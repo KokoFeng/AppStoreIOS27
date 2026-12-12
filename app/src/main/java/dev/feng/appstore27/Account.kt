@@ -113,13 +113,11 @@ fun UpdatesScreen() {
     val p = pal()
     val list by produceState<List<AppItem>?>(null, Store.installedTick) { value = findUpdates() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        NavBar("Account", "Updates") {
-            if (!list.isNullOrEmpty()) T("Update All", 16f, color = p.blue, modifier = Modifier.clickable { list!!.forEach { Store.start(it) } })
-        }
+        NavBar("Account", "Updates")
         val l = list
         when {
             l == null -> Loading()
-            l.isEmpty() -> Empty("All apps are up to date")
+            l.isEmpty() -> Empty("Updates for Google Play apps are handled by Aurora Store or Google Play")
             else -> LazyColumn(contentPadding = PaddingValues(16.dp)) { items(l.size) { AppRow(l[it], it < l.size - 1) } }
         }
     }
@@ -337,7 +335,7 @@ fun SettingsScreen() {
                         }
                     }
                     Box(Modifier.padding(top = 14.dp).clip(CircleShape).background(p.blue).clickable(enabled = !running) {
-                        scope.launch { running = true; checks = Catalog.diagnostics(); running = false }
+                        scope.launch { running = true; checks = Catalog.diagnostics() + Check("Install: handoff", Store.hasInstaller(), 0, if (Store.hasInstaller()) "Via ${Store.storeLabel()}" else "Aurora Store / Google Play not installed; falls back to the browser"); running = false }
                     }.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         T(if (running) "Running…" else "Run Tests", 15f, FontWeight.Bold, Color.White)
                     }
