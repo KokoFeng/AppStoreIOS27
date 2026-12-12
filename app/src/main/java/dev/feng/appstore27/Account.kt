@@ -101,7 +101,7 @@ suspend fun findUpdates(): List<AppItem> {
         ids.map { id ->
             async {
                 val h = Store.history.first { it.id == id }
-                val a = AppItem(id, h.name, iconUrl = h.icon, source = if (id.startsWith("gh:")) "GitHub" else "F-Droid")
+                val a = AppItem(id, h.name, iconUrl = h.icon, source = "Google Play")
                 try { Catalog.latest(a) } catch (e: Exception) { a }
             }
         }.map { it.await() }.filter { Store.needsUpdate(it) }
@@ -320,9 +320,7 @@ fun SettingsScreen() {
             item { SectionTitle("Catalog Sources") }
             item {
                 Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(p.card)) {
-                    InfoRow("F-Droid", "Open-source apps")
-                    InfoRow("GitHub", "Developer releases")
-                    InfoRow("Google Play", "Not supported yet")
+                    InfoRow("Google Play", "GPlayAPI (primary)")
                 }
             }
             item { SectionTitle("Diagnostics") }

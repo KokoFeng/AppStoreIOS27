@@ -4,7 +4,7 @@ package dev.feng.appstore27
 private val ID = mapOf(
     "Today" to "Hari Ini", "Games" to "Game", "Apps" to "Aplikasi", "Arcade" to "Arcade", "Search" to "Cari",
     "See All" to "Lihat Semua", "Back" to "Kembali", "Done" to "Selesai", "Cancel" to "Batal", "Clear" to "Hapus",
-    "Retry" to "Coba Lagi", "Loading…" to "Memuat…", "Cannot Connect" to "Tidak Dapat Terhubung",
+    "Retry" to "Coba Lagi", "Catalog Unavailable" to "Katalog Tidak Tersedia", "Loading…" to "Memuat…", "Cannot Connect" to "Tidak Dapat Terhubung",
     "Check your internet connection and try again." to "Periksa koneksi internet lalu coba lagi.",
     "Get" to "Unduh", "Open" to "Buka", "Update" to "Perbarui", "GET" to "UNDUH", "OPEN" to "BUKA", "UPDATE" to "PERBARUI",
     "Verifying…" to "Memverifikasi…", "Installing…" to "Memasang…",

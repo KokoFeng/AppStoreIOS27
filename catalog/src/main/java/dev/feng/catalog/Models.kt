@@ -6,7 +6,7 @@ data class AppItem(
     val name: String,
     val summary: String = "",
     val iconUrl: String? = null,
-    val source: String = "F-Droid", // F-Droid | GitHub
+    val source: String = "Google Play",
     val developer: String = "",
     val versionName: String = "",
     val versionCode: Long = 0,

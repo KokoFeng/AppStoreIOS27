@@ -51,8 +51,9 @@ fun Loading() {
 fun Offline(onRetry: () -> Unit) {
     val p = pal()
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        T("Cannot Connect", 20f, FontWeight.Bold)
-        T("Check your internet connection and try again.", 14f, color = p.secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        T(if (Store.catalogError.isBlank()) "Cannot Connect" else "Catalog Unavailable", 20f, FontWeight.Bold)
+        if (Store.catalogError.isBlank()) T("Check your internet connection and try again.", 14f, color = p.secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        else TX(Store.catalogError, 13f, color = p.secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
         Box(Modifier.clip(CircleShape).background(p.blue).clickable(onClick = onRetry).padding(horizontal = 22.dp, vertical = 8.dp)) { T("Retry", 15f, FontWeight.Bold, Color.White) }
     }
 }
@@ -112,15 +113,6 @@ fun AppsScreen() {
         item { Section(listOf(Store.recommendQuery()), retry, { retry++ }) { ColumnsOfThree(it.take(9)) } }
         item { SectionTitle("Popular Apps") }
         item { Section(listOf("browser", "music", "notes"), retry, { retry++ }) { ColumnsOfThree(it.take(12)) } }
-        item { SectionTitle("New Apps") }
-        item {
-            val r by produceState<List<AppItem>?>(null, retry) { value = Store.recent() }
-            when {
-                r == null -> Loading()
-                r!!.isEmpty() -> Offline { retry++ }
-                else -> ColumnsOfThree(r!!.take(9))
-            }
-        }
         item { SectionTitle("Editor's Choice") }
         item {
             val r by produceState<List<AppItem>?>(null, retry) {
@@ -191,7 +183,7 @@ fun ArcadeScreen() {
                 Column {
                     T("OPEN-SOURCE GAMES", 13f, FontWeight.SemiBold, Color.White.copy(alpha = .8f))
                     T("Play anything. Pay nothing.", 28f, FontWeight.Bold, Color.White, modifier = Modifier.padding(top = 4.dp))
-                    T("Classic and indie games from F-Droid and GitHub.", 14f, color = Color.White.copy(alpha = .85f), modifier = Modifier.padding(top = 4.dp))
+                    T("Games from the Google Play catalog.", 14f, color = Color.White.copy(alpha = .85f), modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -229,8 +221,7 @@ fun SearchScreen() {
             val q = if (cat != null) "$submitted ${CATEGORIES.first { it.first == cat }.second}" else submitted
             var r = Store.query(q)
             if (r.isEmpty() && cat != null) r = Store.query(submitted)
-            val gh = try { Catalog.github(submitted) } catch (e: Exception) { emptyList() }
-            value = (r + gh).distinctBy { it.id }
+            value = r.distinctBy { it.id }
         }
     }
 
@@ -371,7 +362,6 @@ fun DetailScreen(app0: AppItem) {
             item {
                 Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                     if (app.rating > 0) Stat("%.1f".format(app.rating), "${app.ratingCount} RATINGS")
-                    else if (app.source == "GitHub" && app.ratingCount.isNotBlank()) Stat(app.ratingCount, "STARS")
                     Stat(app.source, "SOURCE")
                     Stat(if (app.sizeBytes > 0) fmtSize(app.sizeBytes) else "—", "SIZE")
                     Stat(app.developer.ifBlank { "—" }.take(14), "DEVELOPER")

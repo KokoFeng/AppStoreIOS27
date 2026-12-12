@@ -74,6 +74,7 @@ object Store {
     val searches = mutableStateListOf<String>()
     var installedTick by mutableStateOf(0)
     var toast by mutableStateOf<String?>(null)
+    var catalogError by mutableStateOf("")
 
     private val meta = HashMap<String, String>()
     private val pending = HashMap<String, AppItem>()
@@ -106,6 +107,7 @@ object Store {
     fun init(c: Context) {
         if (::ctx.isInitialized) return
         ctx = c.applicationContext
+        dev.feng.catalog.PlaySource.codePath = c.packageCodePath
         val p = runBlocking(Dispatchers.IO) { ctx.fengDs.data.first() }
         val existing = p[K.id]
         fengId = existing ?: newFengId().also { save(K.id, it) }
@@ -119,7 +121,7 @@ object Store {
         }
         parse(p[K.wishlist]) { o ->
             wishlist.add(AppItem(o.optString("id"), o.optString("name"), o.optString("summary"),
-                o.optString("icon").ifBlank { null }, o.optString("source", "F-Droid")))
+                o.optString("icon").ifBlank { null }, o.optString("source", "Google Play")))
         }
         try {
             val a = JSONArray(p[K.searches] ?: "[]")
@@ -188,15 +190,15 @@ object Store {
     // ---------- data katalog ----------
     suspend fun query(q: String): List<AppItem> {
         qCache[q]?.let { return it }
-        val r = try { Catalog.fdroid(q) } catch (e: Exception) { return emptyList() }
+        val r = try {
+            Catalog.search(q)
+        } catch (e: Exception) {
+            catalogError = e.message ?: e.javaClass.simpleName
+            return emptyList()
+        }
+        if (r.isEmpty()) { catalogError = "Google Play returned no results for \"$q\""; return r }
+        catalogError = ""
         qCache[q] = r
-        return r
-    }
-
-    suspend fun recent(): List<AppItem> {
-        qCache["\u0000recent"]?.let { return it }
-        val r = try { Catalog.githubRecent() } catch (e: Exception) { return emptyList() }
-        qCache["\u0000recent"] = r
         return r
     }
 
@@ -264,7 +266,7 @@ object Store {
         dl[app.id] = DlInfo(Status.DOWNLOADING, 0f)
         try {
             if (app.apkUrl == null) app = Catalog.latest(app)
-            val url = app.apkUrl ?: throw IOException("No APK available from this source")
+            val url = app.apkUrl ?: throw IOException("Download needs Google Play authentication (a Google account or dispenser), which is not available. No APK link.")
             pending[app.id] = app
             val f = apkFile(app.id)
             withContext(Dispatchers.IO) { download(app.id, url, f) }
