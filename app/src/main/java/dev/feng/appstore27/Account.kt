@@ -306,9 +306,9 @@ fun SettingsScreen() {
             item {
                 Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(p.card).padding(14.dp)) {
                     T("Theme", 13f, FontWeight.SemiBold, p.secondary, modifier = Modifier.padding(bottom = 6.dp))
-                    Seg(listOf("System", "Light", "Dark"), Store.theme) { Store.setTheme(it) }
+                    Seg(listOf("System", "Light", "Dark"), Store.theme) { Store.applyTheme(it) }
                     T("Language", 13f, FontWeight.SemiBold, p.secondary, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                    Seg(listOf("System", "English", "Indonesian"), Store.lang) { Store.setLang(it) }
+                    Seg(listOf("System", "English", "Indonesian"), Store.lang) { Store.applyLang(it) }
                 }
             }
             item { SectionTitle("Catalog Sources") }

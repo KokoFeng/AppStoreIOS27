@@ -152,8 +152,8 @@ object Store {
         save(K.name, accountName)
         save(K.photo, photo ?: "")
     }
-    fun setTheme(i: Int) { theme = i; save(K.theme, i.toString()) }
-    fun setLang(i: Int) { lang = i; save(K.lang, i.toString()) }
+    fun applyTheme(i: Int) { theme = i; save(K.theme, i.toString()) }
+    fun applyLang(i: Int) { lang = i; save(K.lang, i.toString()) }
 
     fun langCode(): String = when (lang) {
         1 -> "en"
