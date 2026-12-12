@@ -67,13 +67,14 @@ object PlayProbe {
                 val inst = instance(c)
                 if (inst == null) { out.add("  butuh argumen konstruktor"); return@forEach }
                 c.methods.filter {
-                    it.parameterCount == 1 && it.parameterTypes[0] == String::class.java &&
+                    it.parameterCount in 1..2 && it.parameterTypes.all { t -> t == String::class.java } &&
                         (it.name.startsWith("search") || it.name.startsWith("get"))
                 }.forEach { m ->
                     try {
-                        out.add("  ${m.name}(\"firefox\") -> ${m.invoke(inst, "firefox").toString().take(400)}")
+                        val args = Array(m.parameterCount) { i -> if (i == 0) "firefox" else "" }
+                        out.add("  ${m.name}(${args.joinToString { "\"$it\"" }}) -> ${m.invoke(inst, *args).toString().take(400)}")
                     } catch (t: Throwable) {
-                        out.add("  ${m.name}(\"firefox\") GAGAL: ${t.cause ?: t}")
+                        out.add("  ${m.name} GAGAL: ${t.cause ?: t}")
                     }
                 }
             }

@@ -36,11 +36,13 @@ object PlaySource {
         } catch (_: Throwable) { null }
     }
 
-    private fun call(h: Any, names: List<String>, arg: String): Any? {
-        val m = h.javaClass.methods.firstOrNull { it.name in names && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java }
-            ?: throw Unavailable("Metode ${names.first()} tidak ada di versi GPlayAPI ini")
-        return try { m.invoke(h, arg) } catch (e: InvocationTargetException) {
-            throw Unavailable("${m.name} gagal: ${e.cause?.message ?: e.cause ?: e}")
+    private fun call(h: Any, names: List<String>, vararg args: String): Any? {
+        val m = h.javaClass.methods.firstOrNull {
+            it.name in names && it.parameterCount == args.size && it.parameterTypes.all { t -> t == String::class.java }
+        } ?: throw Unavailable("Metode ${names.first()}(${args.size} String) tidak ada di versi GPlayAPI ini")
+        return try { m.invoke(h, *args) } catch (e: InvocationTargetException) {
+            val c = e.cause ?: e
+            throw Unavailable("${m.name} gagal: ${c.javaClass.simpleName}: ${c.message ?: "-"}")
         }
     }
 
@@ -70,7 +72,7 @@ object PlaySource {
         if (codePath.isBlank()) throw Unavailable("GPlayAPI belum diinisialisasi")
         val c = webClass("Search") ?: throw Unavailable("GPlayAPI versi ini tidak punya helper pencarian Web")
         val h = instance(c) ?: throw Unavailable("Helper pencarian Web butuh autentikasi (AuthData); tidak tersedia tanpa akun")
-        val res = call(h, listOf("searchResults", "search", "getSearchResults"), q)
+        val res = call(h, listOf("searchResults"), q, "")
         val raw = Refl.list(Refl.get(res, "appList", "apps", "list")).ifEmpty { Refl.list(res) }
         return raw.mapNotNull { toItem(it) }.distinctBy { it.id }
     }
@@ -79,7 +81,7 @@ object PlaySource {
         if (codePath.isBlank()) throw Unavailable("GPlayAPI belum diinisialisasi")
         val c = webClass("Detail", "AppDetails") ?: throw Unavailable("GPlayAPI versi ini tidak punya helper detail Web")
         val h = instance(c) ?: throw Unavailable("Helper detail Web butuh autentikasi (AuthData)")
-        val res = call(h, listOf("getAppByPackageName", "getAppDetails", "getApp", "getDetails", "details"), a.id)
+        val res = call(h, listOf("getAppByPackageName"), a.id)
         val item = res?.let { toItem(it) } ?: throw Unavailable("Detail kosong dari GPlayAPI")
         return item.copy(iconUrl = item.iconUrl ?: a.iconUrl, detailLoaded = true)
     }
