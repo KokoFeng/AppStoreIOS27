@@ -437,6 +437,7 @@ fun fmtSize(b: Long): String = when {
     else -> "%.1f MB".format(b / 1048576.0)
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ShotViewer(urls: List<String>, index: Int) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
