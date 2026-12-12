@@ -9,6 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -298,6 +302,8 @@ fun SettingsScreen() {
     val p = pal()
     var checks by remember { mutableStateOf<List<Check>?>(null) }
     var running by remember { mutableStateOf(false) }
+    var probe by remember { mutableStateOf(listOf<String>()) }
+    var probing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(p.bg)) {
         NavBar("Account", "Settings")
@@ -339,13 +345,42 @@ fun SettingsScreen() {
                     }
                 }
             }
+            item { SectionTitle("Google Play (GPlayAPI)") }
+            item {
+                Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(p.card).padding(14.dp)) {
+                    TX("Probe tanpa login Google, tanpa dispenser, dan tanpa server Aurora. Hasilnya menentukan bagian katalog Play yang bisa dipakai.", 13f, color = p.secondary)
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillBtn(if (probing) "Running…" else "Scan", !probing) { scope.launch { probing = true; probe = PlayProbe.scan(); probing = false } }
+                        PillBtn("Test Web", !probing) { scope.launch { probing = true; probe = PlayProbe.webTest(); probing = false } }
+                        PillBtn("Copy", probe.isNotEmpty()) {
+                            val cm = Store.ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("probe", probe.joinToString("\n")))
+                            Store.say("Copied")
+                        }
+                    }
+                    if (probe.isNotEmpty()) {
+                        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(260.dp).clip(RoundedCornerShape(10.dp)).background(p.fill)
+                            .verticalScroll(rememberScrollState()).padding(8.dp)) {
+                            TX(probe.joinToString("\n"), 10f)
+                        }
+                    }
+                }
+            }
             item { SectionTitle("About") }
             item {
                 Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(p.card)) {
-                    InfoRow("Version", "27.3.1")
+                    InfoRow("Version", "27.3.2")
                     InfoRow("Feng ID", Store.fengId)
                 }
             }
         }
+    }
+}
+
+@Composable
+fun PillBtn(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = pal()
+    Box(Modifier.clip(CircleShape).background(if (enabled) p.blue else p.fill).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        TX(text, 14f, FontWeight.Bold, if (enabled) Color.White else p.secondary)
     }
 }
