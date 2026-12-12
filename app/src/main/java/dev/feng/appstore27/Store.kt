@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -16,14 +15,23 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dev.feng.catalog.AppItem
+import dev.feng.catalog.Catalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,7 +41,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
+
+private val Context.fengDs by preferencesDataStore(name = "feng_store")
 
 object Nav {
     val stack = mutableStateListOf<Route>()
@@ -44,60 +57,108 @@ object Nav {
 
 object Store {
     lateinit var ctx: Context
-    private lateinit var sp: SharedPreferences
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val ioOne = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val ioScope = CoroutineScope(SupervisorJob() + ioOne)
+
+    // ---- Feng ID & profil (lokal, bukan akun Google) ----
+    var fengId by mutableStateOf("")
+    var accountName by mutableStateOf("Feng User")
+    var accountPhoto by mutableStateOf<String?>(null)
+    var theme by mutableStateOf(0)   // 0 sistem, 1 terang, 2 gelap
+    var lang by mutableStateOf(0)    // 0 sistem, 1 English, 2 Indonesia
 
     val dl = mutableStateMapOf<String, DlInfo>()
     val history = mutableStateListOf<Hist>()
     val wishlist = mutableStateListOf<AppItem>()
     val searches = mutableStateListOf<String>()
-    var accountName by mutableStateOf("")
-    var accountPhoto by mutableStateOf<String?>(null)
     var installedTick by mutableStateOf(0)
     var toast by mutableStateOf<String?>(null)
 
+    private val meta = HashMap<String, String>()
     private val pending = HashMap<String, AppItem>()
     private val jobs = HashMap<String, Job>()
     private val qCache = HashMap<String, List<AppItem>>()
     private var pkgCacheTick = -1
     private val pkgCache = HashMap<String, PackageInfo?>()
 
+    private object K {
+        val id = stringPreferencesKey("feng_id")
+        val name = stringPreferencesKey("name")
+        val photo = stringPreferencesKey("photo")
+        val theme = stringPreferencesKey("theme")
+        val lang = stringPreferencesKey("lang")
+        val history = stringPreferencesKey("history")
+        val wishlist = stringPreferencesKey("wishlist")
+        val searches = stringPreferencesKey("searches")
+        val meta = stringPreferencesKey("meta")
+    }
+
+    private fun save(k: Preferences.Key<String>, v: String) {
+        ioScope.launch { ctx.fengDs.edit { it[k] = v } }
+    }
+
+    private fun newFengId(): String {
+        val h = UUID.randomUUID().toString().replace("-", "").uppercase().take(10)
+        return "FNG-${h.substring(0, 5)}-${h.substring(5)}"
+    }
+
     fun init(c: Context) {
         if (::ctx.isInitialized) return
         ctx = c.applicationContext
-        sp = ctx.getSharedPreferences("store", 0)
-        accountName = sp.getString("name", "") ?: ""
-        accountPhoto = sp.getString("photo", null)
-        loadArr("history").let { a ->
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                history.add(Hist(o.optString("id"), o.optString("name"), o.optString("icon").ifBlank { null },
-                    o.optString("ver"), o.optLong("time"), o.optBoolean("ok"), o.optString("msg")))
-            }
+        val p = runBlocking(Dispatchers.IO) { ctx.fengDs.data.first() }
+        val existing = p[K.id]
+        fengId = existing ?: newFengId().also { save(K.id, it) }
+        accountName = p[K.name] ?: "Feng User"
+        accountPhoto = p[K.photo]?.ifBlank { null }
+        theme = p[K.theme]?.toIntOrNull() ?: 0
+        lang = p[K.lang]?.toIntOrNull() ?: 0
+        parse(p[K.history]) { o ->
+            history.add(Hist(o.optString("id"), o.optString("name"), o.optString("icon").ifBlank { null },
+                o.optString("ver"), o.optLong("time"), o.optBoolean("ok"), o.optString("msg")))
         }
-        loadArr("wishlist").let { a ->
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                wishlist.add(AppItem(o.optString("id"), o.optString("name"), o.optString("summary"),
-                    o.optString("icon").ifBlank { null }, o.optString("source", "F-Droid")))
-            }
+        parse(p[K.wishlist]) { o ->
+            wishlist.add(AppItem(o.optString("id"), o.optString("name"), o.optString("summary"),
+                o.optString("icon").ifBlank { null }, o.optString("source", "F-Droid")))
         }
-        loadArr("searches").let { a -> for (i in 0 until a.length()) searches.add(a.getString(i)) }
+        try {
+            val a = JSONArray(p[K.searches] ?: "[]")
+            for (i in 0 until a.length()) searches.add(a.getString(i))
+        } catch (_: Exception) { }
+        try {
+            val m = JSONObject(p[K.meta] ?: "{}")
+            m.keys().forEach { meta[it] = m.getString(it) }
+        } catch (_: Exception) { }
     }
 
-    private fun loadArr(k: String): JSONArray = try { JSONArray(sp.getString(k, "[]")) } catch (e: Exception) { JSONArray() }
-    private fun saveArr(k: String, a: JSONArray) = sp.edit().putString(k, a.toString()).apply()
+    private fun parse(raw: String?, f: (JSONObject) -> Unit) {
+        try {
+            val a = JSONArray(raw ?: "[]")
+            for (i in 0 until a.length()) f(a.getJSONObject(i))
+        } catch (_: Exception) { }
+    }
+
+    private fun metaPut(k: String, v: String) { meta[k] = v; save(K.meta, JSONObject(meta as Map<*, *>).toString()) }
 
     fun say(msg: String) {
         toast = msg
         scope.launch { delay(2600); if (toast == msg) toast = null }
     }
 
-    // ---------- account ----------
+    // ---------- profil & pengaturan ----------
     fun saveAccount(name: String, photo: String?) {
-        accountName = name
+        accountName = name.ifBlank { "Feng User" }
         accountPhoto = photo
-        sp.edit().putString("name", name).putString("photo", photo).apply()
+        save(K.name, accountName)
+        save(K.photo, photo ?: "")
+    }
+    fun setTheme(i: Int) { theme = i; save(K.theme, i.toString()) }
+    fun setLang(i: Int) { lang = i; save(K.lang, i.toString()) }
+
+    fun langCode(): String = when (lang) {
+        1 -> "en"
+        2 -> "id"
+        else -> if (Locale.getDefault().language in listOf("in", "id")) "id" else "en"
     }
 
     // ---------- search history ----------
@@ -107,9 +168,9 @@ object Store {
         searches.remove(t)
         searches.add(0, t)
         while (searches.size > 15) searches.removeAt(searches.lastIndex)
-        saveArr("searches", JSONArray(searches.toList()))
+        save(K.searches, JSONArray(searches.toList()).toString())
     }
-    fun clearSearches() { searches.clear(); saveArr("searches", JSONArray()) }
+    fun clearSearches() { searches.clear(); save(K.searches, "[]") }
 
     // ---------- wishlist ----------
     fun inWishlist(a: AppItem) = wishlist.any { it.id == a.id }
@@ -121,14 +182,21 @@ object Store {
             arr.put(JSONObject().put("id", it.id).put("name", it.name).put("summary", it.summary)
                 .put("icon", it.iconUrl ?: "").put("source", it.source))
         }
-        saveArr("wishlist", arr)
+        save(K.wishlist, arr.toString())
     }
 
-    // ---------- data ----------
+    // ---------- data katalog ----------
     suspend fun query(q: String): List<AppItem> {
         qCache[q]?.let { return it }
-        val r = try { Sources.fdroidSearch(q) } catch (e: Exception) { return emptyList() }
+        val r = try { Catalog.fdroid(q) } catch (e: Exception) { return emptyList() }
         qCache[q] = r
+        return r
+    }
+
+    suspend fun recent(): List<AppItem> {
+        qCache["\u0000recent"]?.let { return it }
+        val r = try { Catalog.githubRecent() } catch (e: Exception) { return emptyList() }
+        qCache["\u0000recent"] = r
         return r
     }
 
@@ -137,7 +205,7 @@ object Store {
 
     // ---------- installed ----------
     fun pkgOf(a: AppItem): String? =
-        if (a.id.startsWith("gh:")) sp.getString("ghpkg:${a.id}", null) else a.id
+        if (a.id.startsWith("gh:")) meta["ghpkg:${a.id}"] else a.id
 
     fun installed(a: AppItem): PackageInfo? {
         val tick = installedTick
@@ -152,15 +220,16 @@ object Store {
     fun needsUpdate(a: AppItem): Boolean {
         val i = installed(a) ?: return false
         return if (a.id.startsWith("gh:")) {
-            a.versionName.isNotBlank() && a.versionName != sp.getString("ghtag:${a.id}", "")
+            a.versionName.isNotBlank() && a.versionName != (meta["ghtag:${a.id}"] ?: "")
         } else a.versionCode > i.longVersionCode
     }
 
-    fun open(a: AppItem) {
-        val p = pkgOf(a) ?: return
-        val i = ctx.packageManager.getLaunchIntentForPackage(p)
+    fun openPkg(pkg: String) {
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
         if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i) } else say("This app can't be opened")
     }
+
+    fun open(a: AppItem) { pkgOf(a)?.let { openPkg(it) } }
 
     fun managedIds(): List<String> = history.filter { it.ok }.map { it.id }.distinct()
 
@@ -194,7 +263,7 @@ object Store {
         var app = app0
         dl[app.id] = DlInfo(Status.DOWNLOADING, 0f)
         try {
-            if (app.apkUrl == null) app = Sources.latest(app)
+            if (app.apkUrl == null) app = Catalog.latest(app)
             val url = app.apkUrl ?: throw IOException("No APK available from this source")
             pending[app.id] = app
             val f = apkFile(app.id)
@@ -208,10 +277,11 @@ object Store {
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-                throw IOException("Allow installs from App Store, then tap GET again")
+                throw IOException("Allow installs from Feng App Store, then tap GET again")
             }
             if (app.id.startsWith("gh:")) {
-                sp.edit().putString("ghpkg:${app.id}", pkg).putString("ghtag:${app.id}", app.versionName).apply()
+                metaPut("ghpkg:${app.id}", pkg)
+                metaPut("ghtag:${app.id}", app.versionName)
             }
             dl[app.id] = DlInfo(Status.INSTALLING, 1f)
             withContext(Dispatchers.IO) { install(app, f, pkg) }
@@ -234,7 +304,7 @@ object Store {
         if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
         try {
             val code = c.responseCode
-            if (code == 416) return // sudah lengkap
+            if (code == 416) return
             if (code !in 200..299) throw IOException("Download failed (HTTP $code)")
             val append = code == 206
             val base = if (append) have else 0L
@@ -275,7 +345,7 @@ object Store {
         return arr?.map { sha(it.toByteArray()) }?.toSet() ?: emptySet()
     }
 
-    /** Verifikasi tanda tangan APK + nama paket + kecocokan dengan versi terpasang. */
+    /** Verifikasi: APK utuh, bertanda tangan, nama paket cocok, kompatibel dengan Android perangkat, tanda tangan sama dengan versi terpasang. */
     private fun verify(app: AppItem, f: File): String {
         val pm = ctx.packageManager
         val info = pm.getPackageArchiveInfo(f.path, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -285,6 +355,10 @@ object Store {
         if (!app.id.startsWith("gh:") && info.packageName != app.id) {
             f.delete(); throw IOException("Package name mismatch")
         }
+        val min = info.applicationInfo?.minSdkVersion ?: 0
+        if (min > Build.VERSION.SDK_INT) {
+            f.delete(); throw IOException("Not compatible: requires Android API $min (this device: ${Build.VERSION.SDK_INT})")
+        }
         val inst = try { pm.getPackageInfo(info.packageName, PackageManager.GET_SIGNING_CERTIFICATES) } catch (e: Exception) { null }
         if (inst != null) {
             val old = signers(inst)
@@ -292,11 +366,11 @@ object Store {
                 f.delete(); throw IOException("Signature differs from the installed app")
             }
         }
-        sp.edit().putString("sig:${info.packageName}", sig.first()).apply()
+        metaPut("sig:${info.packageName}", sig.first())
         return info.packageName
     }
 
-    fun signatureOf(a: AppItem): String? = pkgOf(a)?.let { sp.getString("sig:$it", null) }
+    fun signatureOf(a: AppItem): String? = pkgOf(a)?.let { meta["sig:$it"] }
 
     private fun install(app: AppItem, f: File, pkg: String) {
         val pi = ctx.packageManager.packageInstaller
@@ -331,15 +405,20 @@ object Store {
     private fun addHistory(a: AppItem, ok: Boolean, msg: String) {
         history.add(0, Hist(a.id, a.name, a.iconUrl, a.versionName, System.currentTimeMillis(), ok, msg))
         while (history.size > 100) history.removeAt(history.lastIndex)
+        persistHistory()
+    }
+
+    private fun persistHistory() {
         val arr = JSONArray()
         history.forEach {
             arr.put(JSONObject().put("id", it.id).put("name", it.name).put("icon", it.icon ?: "")
                 .put("ver", it.version).put("time", it.time).put("ok", it.ok).put("msg", it.msg))
         }
-        saveArr("history", arr)
+        save(K.history, arr.toString())
     }
 
-    fun clearHistory() { history.clear(); saveArr("history", JSONArray()) }
+    fun removeHistory(h: Hist) { history.remove(h); persistHistory() }
+    fun clearHistory() { history.clear(); persistHistory() }
 }
 
 class InstallReceiver : BroadcastReceiver() {

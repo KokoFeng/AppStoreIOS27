@@ -19,7 +19,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object Net {
-    const val UA = "Mozilla/5.0 (Linux; Android 14) AppStoreIOS27/27.3"
+    const val UA = "FengAppStore/27.3.1 (Android)"
 
     fun get(url: String, accept: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection

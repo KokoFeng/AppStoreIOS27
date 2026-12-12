@@ -58,6 +58,16 @@ fun StoreApp() {
     val p = pal()
     var tab by remember { mutableIntStateOf(0) }
     val top = Nav.stack.lastOrNull()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val dark = when (Store.theme) { 1 -> false; 2 -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
+    SideEffect {
+        val w = (view.context as? android.app.Activity)?.window
+        if (w != null) {
+            val c = androidx.core.view.WindowCompat.getInsetsController(w, view)
+            c.isAppearanceLightStatusBars = !dark
+            c.isAppearanceLightNavigationBars = !dark
+        }
+    }
     BackHandler(enabled = Nav.stack.isNotEmpty()) { Nav.pop() }
     BackHandler(enabled = Nav.stack.isEmpty() && tab != 0) { tab = 0 }
 
@@ -90,7 +100,8 @@ fun StoreApp() {
                     Route.Account -> AccountScreen()
                     Route.EditProfile -> EditProfileScreen()
                     Route.Updates -> UpdatesScreen()
-                    Route.MyApps -> MyAppsScreen()
+                    Route.Installed -> InstalledScreen()
+                    Route.Settings -> SettingsScreen()
                     Route.History -> HistoryScreen()
                     Route.Wishlist -> WishlistScreen()
                 }

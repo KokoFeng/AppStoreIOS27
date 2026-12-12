@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AppStoreIOS27"
 include(":app")
+include(":catalog")

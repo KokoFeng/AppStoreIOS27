@@ -1,26 +1,6 @@
 package dev.feng.appstore27
 
-data class AppItem(
-    val id: String,
-    val name: String,
-    val summary: String = "",
-    val iconUrl: String? = null,
-    val source: String = "F-Droid",
-    val developer: String = "",
-    val versionName: String = "",
-    val versionCode: Long = 0,
-    val sizeBytes: Long = 0,
-    val apkUrl: String? = null,
-    val description: String = "",
-    val whatsNew: String = "",
-    val screenshots: List<String> = emptyList(),
-    val rating: Double = 0.0,
-    val ratingCount: String = "",
-    val ageRating: String = "4+",
-    val category: String = "",
-    val isPaid: Boolean = false,
-    val detailLoaded: Boolean = false,
-)
+import dev.feng.catalog.AppItem
 
 enum class Status { DOWNLOADING, PAUSED, VERIFYING, INSTALLING, FAILED }
 
@@ -49,7 +29,8 @@ sealed class Route {
     object Account : Route()
     object EditProfile : Route()
     object Updates : Route()
-    object MyApps : Route()
+    object Installed : Route()
+    object Settings : Route()
     object History : Route()
     object Wishlist : Route()
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import dev.feng.catalog.AppItem
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,19 +56,30 @@ private val DarkPal = Pal(Color.Black, Color(0xFF1C1C1E), Color.White, Color(0xF
     Color(0xFF38383A), Color(0xFF2C2C2E), Color(0xB31C1C1E), Color(0xFF0A84FF))
 
 @Composable
-fun pal(): Pal = if (isSystemInDarkTheme()) DarkPal else LightPal
+fun pal(): Pal {
+    val dark = when (Store.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    return if (dark) DarkPal else LightPal
+}
 
 @Composable
 fun T(
     s: String, size: Float = 15f, w: FontWeight = FontWeight.Normal, color: Color = pal().label,
     maxLines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Unspecified,
+    translate: Boolean = true,
 ) {
     BasicText(
-        s, modifier,
+        if (translate) tr(s) else s, modifier,
         style = TextStyle(color = color, fontSize = size.sp, fontWeight = w, textAlign = align, lineHeight = (size * 1.28f).sp),
         maxLines = maxLines, overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** Teks konten (nama app, deskripsi, input pengguna) - tidak diterjemahkan. */
+@Composable
+fun TX(
+    s: String, size: Float = 15f, w: FontWeight = FontWeight.Normal, color: Color = pal().label,
+    maxLines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Unspecified,
+) = T(s, size, w, color, maxLines, modifier, align, translate = false)
 
 @Composable
 fun topInset(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -242,8 +254,8 @@ fun AppRow(app: AppItem, showSep: Boolean = false, onClick: () -> Unit = { Nav.p
         AppIcon(app.iconUrl, 62.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            T(app.name, 16f, FontWeight.Medium, maxLines = 1)
-            T(app.summary.ifBlank { app.source }, 13f, color = p.secondary, maxLines = 2)
+            TX(app.name, 16f, FontWeight.Medium, maxLines = 1)
+            TX(app.summary.ifBlank { app.source }, 13f, color = p.secondary, maxLines = 2)
         }
         GetButton(app)
     }
@@ -291,8 +303,8 @@ fun HeroCard(app: AppItem, label: String, idx: Int) {
         }
         Column(Modifier.padding(18.dp)) {
             T(label.uppercase(), 13f, FontWeight.SemiBold, p.secondary)
-            T(app.name, 28f, FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-            T(app.summary, 14f, color = p.secondary, maxLines = 2, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+            TX(app.name, 28f, FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+            TX(app.summary, 14f, color = p.secondary, maxLines = 2, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(app.iconUrl, 40.dp)
                 Spacer(Modifier.width(10.dp))
@@ -314,8 +326,8 @@ fun FeaturedRow(apps: List<AppItem>) {
                 Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.linearGradient(g)), contentAlignment = Alignment.Center) { AppIcon(a.iconUrl, 96.dp) }
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        T(a.name, 16f, FontWeight.SemiBold, maxLines = 1)
-                        T(a.summary, 12f, color = p.secondary, maxLines = 1)
+                        TX(a.name, 16f, FontWeight.SemiBold, maxLines = 1)
+                        TX(a.summary, 12f, color = p.secondary, maxLines = 1)
                     }
                     GetButton(a)
                 }

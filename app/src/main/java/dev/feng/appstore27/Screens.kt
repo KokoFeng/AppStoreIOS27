@@ -1,6 +1,8 @@
 package dev.feng.appstore27
 
 import androidx.compose.foundation.background
+import dev.feng.catalog.AppItem
+import dev.feng.catalog.Catalog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -111,7 +113,14 @@ fun AppsScreen() {
         item { SectionTitle("Popular Apps") }
         item { Section(listOf("browser", "music", "notes"), retry, { retry++ }) { ColumnsOfThree(it.take(12)) } }
         item { SectionTitle("New Apps") }
-        item { Section(listOf("new"), retry, { retry++ }) { ColumnsOfThree(it.take(9)) } }
+        item {
+            val r by produceState<List<AppItem>?>(null, retry) { value = Store.recent() }
+            when {
+                r == null -> Loading()
+                r!!.isEmpty() -> Offline { retry++ }
+                else -> ColumnsOfThree(r!!.take(9))
+            }
+        }
         item { SectionTitle("Editor's Choice") }
         item {
             val r by produceState<List<AppItem>?>(null, retry) {
@@ -220,7 +229,7 @@ fun SearchScreen() {
             val q = if (cat != null) "$submitted ${CATEGORIES.first { it.first == cat }.second}" else submitted
             var r = Store.query(q)
             if (r.isEmpty() && cat != null) r = Store.query(submitted)
-            val gh = try { Sources.githubSearch(submitted) } catch (e: Exception) { emptyList() }
+            val gh = try { Catalog.github(submitted) } catch (e: Exception) { emptyList() }
             value = (r + gh).distinctBy { it.id }
         }
     }
@@ -307,7 +316,7 @@ fun SuggRow(text: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Ic("search", p.secondary, 18.dp)
         Spacer(Modifier.width(12.dp))
-        T(text, 17f, maxLines = 1)
+        TX(text, 17f, maxLines = 1)
     }
 }
 
@@ -316,7 +325,7 @@ fun SuggRow(text: String, onClick: () -> Unit) {
 fun DetailScreen(app0: AppItem) {
     val p = pal()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val app by produceState(app0, app0.id) { value = try { Sources.detail(app0) } catch (e: Exception) { app0 } }
+    val app by produceState(app0, app0.id) { value = try { Catalog.detail(app0) } catch (e: Exception) { app0 } }
     var expand by remember { mutableStateOf(false) }
     val st = Store.dl[app.id]
     Column(Modifier.fillMaxSize().background(p.bg)) {
@@ -328,8 +337,8 @@ fun DetailScreen(app0: AppItem) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f).height(118.dp), verticalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            T(app.name, 22f, FontWeight.Bold, maxLines = 2)
-                            T(app.summary.ifBlank { app.developer }, 14f, color = p.secondary, maxLines = 2)
+                            TX(app.name, 22f, FontWeight.Bold, maxLines = 2)
+                            TX(app.summary.ifBlank { app.developer }, 14f, color = p.secondary, maxLines = 2)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             GetButton(app, big = true)
@@ -361,8 +370,8 @@ fun DetailScreen(app0: AppItem) {
 
             item {
                 Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                    Stat(if (app.rating > 0) "%.1f".format(app.rating) else "—", if (app.ratingCount.isNotBlank()) "${app.ratingCount} RATINGS" else "RATINGS")
-                    Stat(app.ageRating, "AGE")
+                    if (app.rating > 0) Stat("%.1f".format(app.rating), "${app.ratingCount} RATINGS")
+                    else if (app.source == "GitHub" && app.ratingCount.isNotBlank()) Stat(app.ratingCount, "STARS")
                     Stat(app.source, "SOURCE")
                     Stat(if (app.sizeBytes > 0) fmtSize(app.sizeBytes) else "—", "SIZE")
                     Stat(app.developer.ifBlank { "—" }.take(14), "DEVELOPER")
@@ -381,7 +390,7 @@ fun DetailScreen(app0: AppItem) {
             }
             item {
                 Column(Modifier.padding(20.dp)) {
-                    T(app.description.ifBlank { app.summary.ifBlank { "No description available." } }, 15f, maxLines = if (expand) Int.MAX_VALUE else 5)
+                    TX(app.description.ifBlank { app.summary.ifBlank { "No description available." } }, 15f, maxLines = if (expand) Int.MAX_VALUE else 5)
                     if (!expand && app.description.length > 220) T("more", 15f, color = p.blue, modifier = Modifier.padding(top = 4.dp).clickable { expand = true })
                 }
             }
@@ -389,7 +398,7 @@ fun DetailScreen(app0: AppItem) {
                 SectionTitle("What's New")
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     T(if (app.versionName.isNotBlank()) "Version ${app.versionName}" else "Version —", 14f, color = p.secondary)
-                    T(app.whatsNew.ifBlank { "No release notes provided by the developer." }, 15f, modifier = Modifier.padding(top = 4.dp))
+                    TX(app.whatsNew.ifBlank { "No release notes provided by the developer." }, 15f, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             item {
@@ -400,8 +409,6 @@ fun DetailScreen(app0: AppItem) {
                     InfoRow("Size", if (app.sizeBytes > 0) fmtSize(app.sizeBytes) else "—")
                     InfoRow("Version", app.versionName.ifBlank { "—" })
                     InfoRow("Price", "Free")
-                    InfoRow("Age Rating", app.ageRating)
-                    InfoRow("Compatibility", "Android 9.0 or later")
                     InfoRow("Signature (SHA-256)", Store.signatureOf(app)?.take(16)?.plus("…") ?: "Checked on download")
                 }
             }
